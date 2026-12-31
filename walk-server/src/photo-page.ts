@@ -1,9 +1,8 @@
 /** 犬の写真をせびり、届いた写真を見る部分。page.ts に埋め込む。 */
 
 export const photoStyle = `
-.beg { border-top: 1px solid var(--line); margin-bottom: 20px; padding-top: 20px; }
 .beg p { margin: 0; }
-.beg p + p, .beg button + p { margin-top: 12px; }
+.beg p + p { margin-top: 12px; }
 .beg .wait { font-size: 20px; font-weight: 700; line-height: 1.5; }
 .photos { display: grid; gap: 32px; margin-top: 16px; }
 .photos figure { margin: 0; }
@@ -16,8 +15,9 @@ export const photoStyle = `
 #photos { scroll-margin-top: 16px; }
 `;
 
+export const begButton = `<button type="button" id="begStart" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M8.5 4h7l1.6 2.5H20a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2h2.9zM12 8.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm0 2a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/></svg>犬の写真をせびる</button>`;
+
 export const photoHtml = `<div class="beg" id="beg" hidden>
-<button type="button" class="big" id="begStart">犬の写真をせびる</button>
 <p class="wait" id="begWait" hidden></p>
 <p id="begNote" role="status" hidden></p>
 </div>`;
@@ -42,12 +42,12 @@ let mine = { waiting: false, photos: [] }, shown = null, mySub = null;
 
 function renderBeg() {
   const walking = !!status && status.state === "walking";
-  $("beg").hidden = !walking && !mine.waiting && !$("begNote").textContent;
+  $("beg").hidden = !mine.waiting && !$("begNote").textContent;
   $("begStart").hidden = mine.waiting || !walking;
   $("begWait").hidden = !mine.waiting;
   $("begWait").textContent = name + "に写真をせびっています";
-  renderName();
   if (mine.waiting) begNote(mySub ? "届いたら、この端末に通知します。" : "届くと、このページに表示されます。通知をオンにすると、届いたときにお知らせします。");
+  renderActs();
 }
 function begNote(text) {
   $("begNote").textContent = text;
@@ -143,21 +143,22 @@ async function refreshPhotos() {
   renderBeg();
   renderPhotos();
 }
-const beg = () => post("/photos", { client, name: $("callName").value.trim(), endpoint: mySub && mySub.endpoint });
-$("begStart").onclick = async () => {
+const beg = () => post("/photos", { client, name: myName, endpoint: mySub && mySub.endpoint });
+async function startBeg() {
   $("begStart").disabled = true;
   begNote("");
   if (!client) client = crypto.randomUUID();
-  try { localStorage.setItem("photoClient", client); localStorage.setItem("callName", $("callName").value.trim()); } catch {}
+  try { localStorage.setItem("photoClient", client); } catch {}
   try {
     await beg();
     mine = { ...mine, waiting: true };
   } catch (e) {
-    begNote({ 409: "散歩が終わったので、せびれませんでした。", 429: "少し待ってから、もう一度押してください。", 503: "いまはせびっている人が多すぎます。あとで試してください。" }[e.message] || "せびれませんでした。電波を確認して、もう一度押してください。");
+    begNote({ 400: "名前がないとせびれません。", 409: "散歩が終わったので、せびれませんでした。", 429: "少し待ってから、もう一度押してください。", 503: "いまはせびっている人が多すぎます。あとで試してください。" }[e.message] || "せびれませんでした。電波を確認して、もう一度押してください。");
   }
   $("begStart").disabled = false;
   renderBeg();
-};
+}
+$("begStart").onclick = () => withName("せびる", startBeg);
 // せびったあとで通知をオンやオフにしたら、届け先も直す。
 function photoSub(sub) {
   if ((mySub && mySub.endpoint) === (sub && sub.endpoint)) return;

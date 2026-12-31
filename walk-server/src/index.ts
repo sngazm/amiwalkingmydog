@@ -335,7 +335,7 @@ export default {
         const data = await body();
         if (typeof data?.client !== "string" || !ID.test(data.client)) return badRequest();
         const result = await walk.askPhoto(data.client, data.name, typeof data.endpoint === "string" ? data.endpoint : null);
-        return new Response(null, { status: { ok: 204, closed: 409, full: 503 }[result] });
+        return new Response(null, { status: { ok: 204, nameless: 400, closed: 409, full: 503 }[result] });
       }
       case "GET /call": {
         // ほかのサイトに埋め込まれて発信されないよう、このサイトのページからだけ受ける。
