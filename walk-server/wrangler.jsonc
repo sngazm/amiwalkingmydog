@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sanpo",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "public" },
+  "durable_objects": { "bindings": [{ "name": "WALK", "class_name": "Walk" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Walk"] }],
+  "workers_dev": true,
+  // 独自ドメインを使うとき: "routes": [{ "pattern": "walk.example.com", "custom_domain": true }],
+  // 1つの接続元からの通知登録は1分に10回まで
+  "ratelimits": [
+    { "name": "SUBSCRIBE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    // 発信は1分に5回まで
+    { "name": "CALL_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } },
+    // 写真のおねだりは1分に5回まで
+    { "name": "PHOTO_LIMIT", "namespace_id": "1003", "simple": { "limit": 5, "period": 60 } }
+  ],
+  // 自分の値に書き換える
+  "vars": {
+    "OWNER_NAME": "飼い主", // 通知とサイトに出す名前
+    "OWNER_URL": "", // 名前から開くプロフィール。空ならリンクなし
+    "PUBLIC_ORIGIN": "https://sanpo.example.workers.dev", // サイトの住所
+    "APP_BUNDLE_ID": "com.example.sanpo" // iPhoneアプリのBundle Identifier
+  }
+}

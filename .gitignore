@@ -1,0 +1,26 @@
+# トークン、鍵、接続コード。GitHubに上げない
+secrets.json
+links.txt
+turn.txt
+*.p8
+.dev.vars
+.env*
+
+# iPhoneから取り出したデータ (自宅の位置や散歩の記録を含む)
+*iphone-data*/
+backup-*/
+
+# 作り直せるもの
+node_modules/
+.wrangler/
+.pio/
+.build/
+DerivedData/
+xcuserdata/
+*.bin
+*.tgz
+*.zip
+.DS_Store
+
+# 自分用の設定
+wrangler.local.jsonc
