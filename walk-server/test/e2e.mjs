@@ -489,18 +489,20 @@ try {
     assert.equal((await ask(0, { name: "a" })).status, 409); // 散歩中だけ
     await k.call("/api/owner/trial", "owner", { on: true });
     await k.tile(true, true);
-    assert.equal((await ask(0, {})).status, 409); // お試しの散歩は友達には見えない
+    assert.equal((await ask(0, { name: "a" })).status, 409); // お試しの散歩は友達には見えない
     await k.call("/api/owner/trial", "owner", { on: false });
     await k.tile(false);
     await k.tile(true, true);
     await sleep(800);
     assert.equal((await fetch(b.base + "/photos", { headers: { "x-client": "short" } })).status, 400);
     assert.equal((await ask(0, { name: " い\nぬ ", endpoint: me.sub.endpoint })).status, 204);
-    assert.equal((await ask(1, { name: 5, endpoint: "http://localhost:1/unknown" })).status, 204);
-    assert.equal((await ask(2, {})).status, 204);
+    assert.equal((await ask(1, { name: "はな", endpoint: "http://localhost:1/unknown" })).status, 204);
+    for (const name of [undefined, 5, "", " \u3000\n\u200b"]) assert.equal((await ask(2, { name })).status, 400); // 名前は必須
+    assert.equal((await ask(2, { name: "さき" })).status, 204);
     assert.equal((await ask(2, { name: "あとで" })).status, 204); // 押し直しても1件のまま
+    assert.equal((await ask(2, {})).status, 204); // 待っている間は、名前がなくても宛先だけ直せる
     const waiting = await own();
-    assert.deepEqual(waiting.map((w) => w.name), ["いぬ", "", "あとで"]);
+    assert.deepEqual(waiting.map((w) => w.name), ["いぬ", "はな", "あとで"]);
     assert.deepEqual(await mine(0), { waiting: true, photos: [] });
     assert.equal((await k.status()).photoRequests, undefined); // 誰が待っているかは公開しない
 
@@ -532,7 +534,7 @@ try {
       assert.equal(p.id, got.photos[0].id);
       assert.deepEqual(p.to, [
         { id: r0, name: "いぬ", push: "ok", seenAt: null, emoji: null },
-        { id: r1, name: "", push: "none", seenAt: null, emoji: null },
+        { id: r1, name: "はな", push: "none", seenAt: null, emoji: null },
       ]);
       assert.deepEqual([got.photos[0].request, got.photos[0].seen, got.photos[0].emoji], [r0, false, null]);
       await fetch(`${b.base}/photo/${p.id}`); // 画像を読んだだけでは既読にならない
@@ -575,10 +577,10 @@ try {
     assert.equal((await fetch(`${b.base}/photo/${crypto.randomUUID()}`)).status, 404);
 
     await k.tile(false); // 帰ってからでも送れる
-    assert.equal((await ask(0, {})).status, 409);
+    assert.equal((await ask(0, { name: "a" })).status, 409);
     assert.equal((await (await give([waiting[2].id])).json()).sent, 1);
     await k.tile(true, true);
-    await ask(0, { endpoint: me.sub.endpoint });
+    await ask(0, { name: "a", endpoint: me.sub.endpoint });
     const [last] = await own();
     pushStatus = 400;
     const tried = received.length;

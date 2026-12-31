@@ -1,7 +1,7 @@
-import { callHtml, callScript, callStyle, nameHtml } from "./call-page";
+import { askHtml, callButton, callHtml, callScript, callStyle } from "./call-page";
 import { focusNote, androidGuide, iosGuide } from "./guide";
 import { pickerHtml, pickerScript, pickerStyle } from "./emoji-picker";
-import { photoHtml, photoScript, photoStyle, photosHtml } from "./photo-page";
+import { begButton, photoHtml, photoScript, photoStyle, photosHtml } from "./photo-page";
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -39,6 +39,7 @@ main { max-width: 480px; margin: 0 auto; }
 .who { margin: 0; color: var(--sub); }
 .how a { color: var(--ink); text-underline-offset: 4px; }
 .how a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.how .quiet { margin: -10px 0; }
 h1 { margin: 0; font-size: clamp(32px, 11.4vw, 64px); line-height: 1.2; text-wrap: balance; word-break: auto-phrase; }
 .detail { margin: 12px 0 0; color: var(--sub); min-height: 1.7em; font-variant-numeric: tabular-nums; }
 .word { margin: 20px 0 0; font-size: 20px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
@@ -97,9 +98,11 @@ ${callStyle}${photoStyle}${pickerStyle}@media (prefers-reduced-motion: reduce) {
 <p class="word" id="word" hidden></p>
 <div class="route" id="route" hidden><p class="left" id="left"></p><p class="name" id="routeName"></p></div>
 </div>
-${nameHtml}
+<div class="acts" id="acts" hidden>
+<div class="row" id="actRow">${callButton}${begButton}</div>
 ${callHtml}
 ${photoHtml}
+</div>
 <div class="notify" id="notify"></div>
 </section>
 ${photosHtml}
@@ -114,6 +117,7 @@ ${photosHtml}
 <li>通知をオンにすると、散歩が始まったときにお知らせが届きます。</li>${o.callEnabled ? `
 <li>${name}の散歩中に、通話を試みることができます。</li>` : ""}
 <li>散歩中は、犬の写真をせびることもできます。</li>
+<li id="nameItem" hidden><span id="myName"></span> <button type="button" class="quiet" id="nameEdit">変える</button></li>
 </ul>
 </section>
 <section id="receive">
@@ -131,6 +135,7 @@ ${iosGuide(`${name}の犬の散歩`, esc(o.host))}
 ${androidGuide(`${name}の犬の散歩`, esc(o.host))}
 </section>
 </main>
+${askHtml}
 ${pickerHtml}
 <script nonce="${nonce}">
 const { base, vapidKey, name, focusNote } = ${config};

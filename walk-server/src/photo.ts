@@ -92,23 +92,25 @@ export class PhotoDesk {
       .toArray();
   }
 
-  /** 1人が同時に待てるのは1枚。待っている間にもう一度呼ぶと、名前と通知の宛先だけを直す。 */
-  ask(client: string, name: unknown, endpoint: string | null, open: boolean): "ok" | "closed" | "full" {
+  /** 1人が同時に待てるのは1枚。待っている間にもう一度呼ぶと、名前と通知の宛先だけを直す。名前は必須。 */
+  ask(client: string, name: unknown, endpoint: string | null, open: boolean): "ok" | "nameless" | "closed" | "full" {
     this.clean();
+    const as = cleanName(name);
     const mine = this.sql
       .exec<{ id: string }>("SELECT id FROM photo_requests WHERE client = ? AND photo IS NULL", client)
       .toArray()[0];
     if (mine) {
-      this.sql.exec("UPDATE photo_requests SET name = ?, endpoint = ? WHERE id = ?", cleanName(name), endpoint, mine.id);
+      this.sql.exec("UPDATE photo_requests SET name = coalesce(nullif(?, ''), name), endpoint = ? WHERE id = ?", as, endpoint, mine.id);
       return "ok";
     }
+    if (!as) return "nameless";
     if (!open) return "closed";
     if (this.waiting().length >= MAX_WAITING) return "full";
     this.sql.exec(
       "INSERT INTO photo_requests (id, client, name, endpoint, at) VALUES (?, ?, ?, ?, ?)",
       crypto.randomUUID(),
       client,
-      cleanName(name),
+      as,
       endpoint,
       Date.now(),
     );

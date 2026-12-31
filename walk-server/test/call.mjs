@@ -89,6 +89,15 @@ try {
   await assert.rejects(open("/call", { origin: "https://example.com" }));
   await assert.rejects(app("x", "device"));
 
+  { // 名前がなければ鳴らさない
+    const f = await friend(), before = pushes.length;
+    assert.equal((await f.next()).type, "ready");
+    f.send({ type: "call", name: " \u3000", sdp: "OFFER" });
+    assert.deepEqual(await f.next(), { type: "end", reason: "name" });
+    assert.equal(pushes.length, before);
+    assert.equal((await status()).callBusy, false);
+  }
+
   { // かけて、出て、話して、切る
     const { f, push } = await ring("  たろう\n\u202e" + "あ".repeat(30));
     assert.equal(push.url, `/3/device/${token}`);

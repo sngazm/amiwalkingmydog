@@ -20,7 +20,7 @@ const MAX_MESSAGE = 32 * 1024;
 const MAX_ICE = 100;
 const MAX_NAME = 20;
 
-export type EndReason = "closed" | "busy" | "unreachable" | "noanswer" | "declined" | "hangup" | "timeout";
+export type EndReason = "closed" | "busy" | "unreachable" | "noanswer" | "declined" | "hangup" | "timeout" | "name";
 
 export interface VoipDevice {
   token: string;
@@ -115,8 +115,9 @@ export class CallDesk {
   private fromCaller(call: Call, m: any): void {
     if (this.call !== call) return;
     if (m?.type === "call" && call.sdp === null && typeof m.sdp === "string") {
-      call.sdp = m.sdp;
       call.name = cleanName(m.name);
+      if (!call.name) return this.end(call, "name");
+      call.sdp = m.sdp;
       this.restartTimer(call, "noanswer", RING_MS);
       void this.ring(call);
     } else if (m?.type === "ice") {
