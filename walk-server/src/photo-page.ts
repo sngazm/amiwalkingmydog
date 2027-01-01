@@ -7,10 +7,11 @@ export const photoStyle = `
 .photos { display: grid; gap: 32px; margin-top: 16px; }
 .photos figure { margin: 0; }
 .photos img { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--line); }
+.photos .comment { margin: 10px 0 0; font-weight: 700; overflow-wrap: anywhere; }
 .photos figcaption { margin-top: 8px; color: var(--sub); font-size: 15px; }
-.react { display: flex; gap: 6px; margin-top: 12px; }
-.react button { flex: 1; min-width: 0; width: auto; min-height: 48px; padding: 0; border: 1px solid var(--line); background: none; font-size: 24px; line-height: 1; }
-.react button[aria-pressed="true"] { border: 2px solid var(--ink); background: #fff; }
+.react { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.react .pick { width: auto; min-height: 48px; padding: 0 18px; border: 1px solid var(--ink); background: none; color: var(--ink); }
+.react .pick.on { padding: 0 14px; border-color: var(--line); background: #fff; font-size: 28px; line-height: 1; }
 .photos .told { margin: 8px 0 0; color: var(--sub); font-size: 14px; }
 #photos { scroll-margin-top: 16px; }
 `;
@@ -35,8 +36,6 @@ try { client = localStorage.getItem("photoClient"); } catch {}
 const linked = (new URLSearchParams(location.search).get("photo") || "").replace(/[^\\w-]/g, "");
 // 誰に送った写真かの番号。これがあると、別のブラウザで開いても既読とリアクションを伝えられる。
 const linkedFor = (new URLSearchParams(location.search).get("for") || "").replace(/[^\\w-]/g, "");
-// すぐ押せる絵文字。ほかは「＋」から、すべての絵文字の中から選ぶ。
-const emojis = ["❤️", "😍", "😂", "🥺", "🐶"];
 let figures = [], reacting = 0;
 let mine = { waiting: false, photos: [] }, shown = null, mySub = null;
 
@@ -65,22 +64,21 @@ function renderPhotos() {
     figures = list.map((p) => {
       const f = document.createElement("figure"), img = new Image(), cap = el("figcaption", "");
       img.alt = name + "から届いた犬の写真";
-      const fig = { f, p, loaded: false, inView: false, told: false, buttons: [] };
+      const fig = { f, p, loaded: false, inView: false, told: false };
       img.onload = () => { fig.loaded = true; if (p.id === target) toSection("photos"); tellSeen(); };
-      img.onerror = () => { img.remove(); cap.textContent = "写真を表示できません。送られてから3日たつと消えます。"; };
+      img.onerror = () => { img.remove(); delete cap.dataset.at; cap.textContent = "写真を表示できません。送られてから3日たつと消えます。"; };
       img.src = "/photo/" + p.id;
       if (p.at) cap.dataset.at = p.at;
-      f.append(img, cap);
+      f.append(img, ...(p.comment ? [el("p", "「" + p.comment + "」", "comment")] : []), cap);
       if (p.request) {
         const row = document.createElement("div");
         row.className = "react";
         row.setAttribute("role", "group");
         row.setAttribute("aria-label", "写真へのリアクション");
-        fig.buttons = emojis.map((e) => button(e, "", () => react(fig, e)));
-        fig.more = button("＋", "more", () => pickEmoji(fig.p.emoji, (e) => { if (e !== fig.p.emoji) react(fig, e); }));
-        row.append(...fig.buttons, fig.more);
-        fig.clear = button("絵文字を取り消す", "quiet", () => react(fig, fig.p.emoji));
-        f.append(row, el("p", "見たことと、選んだ絵文字は" + name + "に伝わります。", "told"), fig.clear);
+        fig.pick = button("", "pick", () => pickEmoji(fig.p.emoji, (e) => { if (e !== fig.p.emoji) react(fig, e); }));
+        fig.clear = button("取り消す", "quiet", () => react(fig, null));
+        row.append(fig.pick, fig.clear);
+        f.append(row, el("p", "見たことと、選んだ絵文字は" + name + "に伝わります。", "told"));
         watcher.observe(img);
       }
       return fig;
@@ -91,22 +89,19 @@ function renderPhotos() {
   if (!reacting) for (const x of figures) x.p = list.find((p) => p.id === x.p.id) || x.p;
   for (const x of figures) renderReaction(x);
   tellSeen();
-  for (const cap of document.querySelectorAll("#photoList [data-at]")) if (cap.previousSibling) cap.textContent = ago(Number(cap.dataset.at)).replace("分前", "分前に").replace("時間前", "時間前に").replace("日前", "日前に") + "届きました";
+  for (const cap of document.querySelectorAll("#photoList [data-at]")) cap.textContent = ago(Number(cap.dataset.at)).replace("分前", "分前に").replace("時間前", "時間前に").replace("日前", "日前に") + "届きました";
   $("photos").hidden = !list.length;
 }
 function renderReaction(x) {
-  if (!x.more) return;
-  x.buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(emojis[i] === x.p.emoji)));
-  // 一覧から選んだ絵文字は、最後のボタンに出す。
-  const other = !!x.p.emoji && !emojis.includes(x.p.emoji);
-  x.more.textContent = other ? x.p.emoji : "＋";
-  x.more.setAttribute("aria-pressed", String(other));
-  x.more.setAttribute("aria-label", other ? x.p.emoji + "を変える" : "ほかの絵文字を選ぶ");
+  if (!x.pick) return;
+  x.pick.textContent = x.p.emoji || "絵文字を選ぶ";
+  x.pick.classList.toggle("on", !!x.p.emoji);
+  if (x.p.emoji) x.pick.setAttribute("aria-label", x.p.emoji + "を変える"); else x.pick.removeAttribute("aria-label");
   x.clear.hidden = !x.p.emoji;
 }
-// もう一度押すと取り消す。
-async function react(x, emoji) {
-  const before = x.p, next = x.p.emoji === emoji ? null : emoji;
+// nullで取り消す。
+async function react(x, next) {
+  const before = x.p;
   x.p = { ...x.p, emoji: next };
   renderReaction(x);
   reacting++;

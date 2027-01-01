@@ -418,8 +418,8 @@ export class Walk extends DurableObject<Env> {
     return this.photos.photo(id);
   }
 
-  sendPhoto(to: string[], data: ArrayBuffer): { sent: number; status: OwnerStatus } {
-    const sent = this.photos.send(to, data);
+  sendPhoto(to: string[], data: ArrayBuffer, comment: string): { sent: number; status: OwnerStatus } {
+    const sent = this.photos.send(to, data, comment);
     this.ctx.waitUntil(this.notifyPhotos());
     return { sent, status: this.ownerStatus() };
   }
@@ -428,10 +428,10 @@ export class Walk extends DurableObject<Env> {
   private async notifyPhotos(): Promise<void> {
     const origin = this.env.PUBLIC_ORIGIN;
     await Promise.all(
-      this.photos.takeUnnotified().map(async ({ request, endpoint, photo }) => {
+      this.photos.takeUnnotified().map(async ({ request, endpoint, photo, comment }) => {
         const ok = await this.push(
           endpoint,
-          { title: `${this.env.OWNER_NAME}から犬の写真が届きました`, body: "タップして写真を見る" },
+          { title: `${this.env.OWNER_NAME}から犬の写真が届きました`, body: comment ? `「${comment}」` : "タップして写真を見る" },
           // 写真ごとに届けたいので、まとめるための名前 (Topic) は付けない。Appleは "photo" を不正な名前として断った。
           { topic: null, ttl: PHOTO_TTL_SEC, navigate: `${origin}/?photo=${photo}&for=${request}`, image: `${origin}/photo/${photo}` },
         );

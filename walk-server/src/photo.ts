@@ -27,6 +27,8 @@ const MAX_TRIES = 3;
 const RETRY_MS = 60 * 1000;
 /** 本人のアプリに見せる、送った写真の枚数。 */
 const MAX_SENT = 20;
+/** 写真に添える一言の文字数。 */
+export const MAX_COMMENT = 100;
 
 export interface PhotoRequest {
   id: string;
@@ -38,13 +40,14 @@ export interface MyPhotos {
   /** 送られるのを待っているか。 */
   waiting: boolean;
   /** 届いた写真。新しい順。 */
-  photos: { id: string; at: number; request: string; seen: boolean; emoji: string | null }[];
+  photos: { id: string; at: number; comment: string | null; request: string; seen: boolean; emoji: string | null }[];
 }
 
 /** 送った写真と、受け取った人の様子。 */
 export interface SentPhoto {
   id: string;
   at: number;
+  comment: string | null;
   to: {
     id: string;
     name: string;
@@ -69,6 +72,7 @@ export class PhotoDesk {
       );
       CREATE TABLE IF NOT EXISTS photo_pushes (request TEXT PRIMARY KEY, tries INTEGER NOT NULL, at INTEGER NOT NULL, done INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS photo_marks (request TEXT PRIMARY KEY, seen_at INTEGER NOT NULL, emoji TEXT);
+      CREATE TABLE IF NOT EXISTS photo_comments (photo TEXT PRIMARY KEY, text TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS photo_requests_client ON photo_requests (client);
     `);
   }
@@ -77,6 +81,7 @@ export class PhotoDesk {
   clean(): void {
     const now = Date.now();
     this.sql.exec("DELETE FROM photos WHERE at < ?", now - PHOTO_KEEP_MS);
+    this.sql.exec("DELETE FROM photo_comments WHERE photo NOT IN (SELECT id FROM photos)");
     this.sql.exec("DELETE FROM photo_requests WHERE photo IS NULL AND at < ?", now - REQUEST_KEEP_MS);
     this.sql.exec("DELETE FROM photo_requests WHERE photo IS NOT NULL AND photo NOT IN (SELECT id FROM photos)");
     this.sql.exec("DELETE FROM photo_pushes WHERE request NOT IN (SELECT id FROM photo_requests)");
@@ -121,9 +126,9 @@ export class PhotoDesk {
   mine(client: string, request: string): MyPhotos {
     this.clean();
     const rows = this.sql
-      .exec<{ request: string; photo: string | null; at: number | null; seen: number | null; emoji: string | null }>(
-        `SELECT r.id AS request, r.photo, p.at, m.seen_at AS seen, m.emoji FROM photo_requests r
-         LEFT JOIN photos p ON p.id = r.photo LEFT JOIN photo_marks m ON m.request = r.id
+      .exec<{ request: string; photo: string | null; at: number | null; comment: string | null; seen: number | null; emoji: string | null }>(
+        `SELECT r.id AS request, r.photo, p.at, c.text AS comment, m.seen_at AS seen, m.emoji FROM photo_requests r
+         LEFT JOIN photos p ON p.id = r.photo LEFT JOIN photo_comments c ON c.photo = p.id LEFT JOIN photo_marks m ON m.request = r.id
          WHERE r.client = ? OR r.id = ? ORDER BY p.at DESC`,
         client,
         request,
@@ -132,7 +137,7 @@ export class PhotoDesk {
     return {
       waiting: rows.some((r) => !r.photo),
       photos: rows
-        .flatMap((r) => (r.photo && r.at ? [{ id: r.photo, at: r.at, request: r.request, seen: r.seen !== null, emoji: r.emoji }] : []))
+        .flatMap((r) => (r.photo && r.at ? [{ id: r.photo, at: r.at, comment: r.comment, request: r.request, seen: r.seen !== null, emoji: r.emoji }] : []))
         .slice(0, MAX_SHOWN),
     };
   }
@@ -160,10 +165,11 @@ export class PhotoDesk {
   /** 送った写真。新しい順。 */
   sent(): SentPhoto[] {
     const rows = this.sql
-      .exec<{ photo: string; sent: number; id: string; name: string; endpoint: string | null; tries: number | null; done: number | null; seenAt: number | null; emoji: string | null }>(
-        `SELECT p.id AS photo, p.at AS sent, r.id, r.name, r.endpoint, u.tries, u.done, m.seen_at AS seenAt, m.emoji
+      .exec<{ photo: string; sent: number; comment: string | null; id: string; name: string; endpoint: string | null; tries: number | null; done: number | null; seenAt: number | null; emoji: string | null }>(
+        `SELECT p.id AS photo, p.at AS sent, c.text AS comment, r.id, r.name, r.endpoint, u.tries, u.done, m.seen_at AS seenAt, m.emoji
          FROM (SELECT id, at FROM photos WHERE at > ? ORDER BY at DESC LIMIT ?) p
          JOIN photo_requests r ON r.photo = p.id
+         LEFT JOIN photo_comments c ON c.photo = p.id
          LEFT JOIN photo_pushes u ON u.request = r.id
          LEFT JOIN photo_marks m ON m.request = r.id
          ORDER BY p.at DESC, r.at`,
@@ -172,16 +178,16 @@ export class PhotoDesk {
       )
       .toArray();
     const out = new Map<string, SentPhoto>();
-    for (const { photo, sent, id, name, endpoint, tries, done, seenAt, emoji } of rows) {
+    for (const { photo, sent, comment, id, name, endpoint, tries, done, seenAt, emoji } of rows) {
       const push = !endpoint ? "none" : done ? "ok" : (tries ?? 0) >= MAX_TRIES ? "failed" : "trying";
-      if (!out.has(photo)) out.set(photo, { id: photo, at: sent, to: [] });
+      if (!out.has(photo)) out.set(photo, { id: photo, at: sent, comment, to: [] });
       out.get(photo)!.to.push({ id, name, push, seenAt, emoji });
     }
     return [...out.values()];
   }
 
   /** 選んだ人に写真を渡す。もう渡した人は数えないので、送り直しても二重に届かない。 */
-  send(to: string[], data: ArrayBuffer): number {
+  send(to: string[], data: ArrayBuffer, comment: string): number {
     this.clean();
     const photo = crypto.randomUUID();
     let sent = 0;
@@ -190,17 +196,21 @@ export class PhotoDesk {
         .exec("UPDATE photo_requests SET photo = ? WHERE id = ? AND photo IS NULL RETURNING id", photo, id)
         .toArray().length;
     }
-    if (sent) this.sql.exec("INSERT INTO photos VALUES (?, ?, ?)", photo, Date.now(), data);
+    if (sent) {
+      this.sql.exec("INSERT INTO photos VALUES (?, ?, ?)", photo, Date.now(), data);
+      if (comment) this.sql.exec("INSERT INTO photo_comments VALUES (?, ?)", photo, comment);
+    }
     return sent;
   }
 
   /** 写真を渡したのに、まだ通知が受け取られていない相手。返した分は、1回試したと数える。 */
-  takeUnnotified(): { request: string; endpoint: string; photo: string }[] {
+  takeUnnotified(): { request: string; endpoint: string; photo: string; comment: string | null }[] {
     const now = Date.now();
     const due = this.sql
-      .exec<{ request: string; endpoint: string; photo: string }>(
-        `SELECT r.id AS request, r.endpoint, r.photo FROM photo_requests r
+      .exec<{ request: string; endpoint: string; photo: string; comment: string | null }>(
+        `SELECT r.id AS request, r.endpoint, r.photo, c.text AS comment FROM photo_requests r
          JOIN photos ON photos.id = r.photo
+         LEFT JOIN photo_comments c ON c.photo = r.photo
          LEFT JOIN photo_pushes p ON p.request = r.id
          WHERE r.endpoint IS NOT NULL AND (p.request IS NULL OR (p.done = 0 AND p.tries < ? AND p.at < ?))
          LIMIT ?`,

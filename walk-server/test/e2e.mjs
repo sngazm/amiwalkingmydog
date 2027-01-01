@@ -481,7 +481,7 @@ try {
     const mine = async (i) => (await fetch(b.base + "/photos", { headers: { "x-client": ids[i] } })).json();
     const own = async () => (await (await fetch(b.base + "/api/owner/status", { headers: { authorization: "Bearer owner" } })).json()).photoRequests;
     const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), crypto.randomBytes(1_800_000)]);
-    const give = (to, body = jpeg, token = "owner") => fetch(`${b.base}/api/owner/photo?to=${to.join()}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body });
+    const give = (to, body = jpeg, token = "owner", comment) => fetch(`${b.base}/api/owner/photo?to=${to.join()}`, { method: "POST", headers: { authorization: `Bearer ${token}`, ...(comment !== undefined && { "x-comment": comment }) }, body });
     pushStatus = 201;
     await k.subscribe(me.sub);
     await k.subscribe(other.sub);
@@ -510,7 +510,9 @@ try {
     assert.equal((await give(to, jpeg, "device")).status, 401);
     assert.equal((await give(to, Buffer.from("<html>"))).status, 400);
     assert.equal((await give(to, Buffer.concat([jpeg, Buffer.alloc(200_000)]))).status, 400);
-    const sent = await (await give(to)).json();
+    assert.equal((await give(to, jpeg, "owner", "%")).status, 400);
+    assert.equal((await give(to, jpeg, "owner", encodeURIComponent("あ".repeat(101)))).status, 400);
+    const sent = await (await give(to, jpeg, "owner", encodeURIComponent(" 川で\n泳いだ👨‍👩‍👧 "))).json();
     assert.equal(sent.sent, 2);
     assert.deepEqual(sent.status.photoRequests.map((w) => w.name), ["あとで"]);
     assert.equal((await (await give(to)).json()).sent, 0); // 送り直しで二重に届かない
@@ -522,8 +524,10 @@ try {
     assert.equal(received.length, before + 1); // 届いた通知は送り直さない
     const msg = me.decrypt(received.at(-1).body);
     assert.match(msg.notification.title, /犬の写真が届きました/);
+    assert.equal(msg.notification.body, "「川で 泳いだ👨‍👩‍👧」");
     const got = await mine(0);
     assert.equal(got.waiting, false);
+    assert.equal(got.photos[0].comment, "川で 泳いだ👨‍👩‍👧");
     assert.equal(msg.notification.navigate, `https://sanpo.example.workers.dev/?photo=${got.photos[0].id}&for=${waiting[0].id}`);
     assert.equal((await mine(1)).photos[0].id, got.photos[0].id);
     { // 既読とリアクション: 受け取った本人の番号でだけ付き、アプリにだけ見える
@@ -532,6 +536,7 @@ try {
       const sentPhotos = async () => (await (await fetch(b.base + "/api/owner/status", { headers: { authorization: "Bearer owner" } })).json()).sentPhotos;
       const [p] = await sentPhotos();
       assert.equal(p.id, got.photos[0].id);
+      assert.equal(p.comment, "川で 泳いだ👨‍👩‍👧");
       assert.deepEqual(p.to, [
         { id: r0, name: "いぬ", push: "ok", seenAt: null, emoji: null },
         { id: r1, name: "はな", push: "none", seenAt: null, emoji: null },
@@ -595,7 +600,10 @@ try {
     await k.tile(true, true); // 1分たったあとの定期連絡で送り直す
     await sleep(500);
     assert.equal(received.length, tried + 2);
-    assert.match(me.decrypt(received.at(-1).body).notification.navigate, /photo=/);
+    const plain = me.decrypt(received.at(-1).body).notification;
+    assert.match(plain.navigate, /photo=/);
+    assert.equal(plain.body, "タップして写真を見る"); // 一言がなければ、いつもどおり
+    assert.equal((await mine(0)).photos[0].comment, null);
     await k.tile(false);
     let limited = 0;
     for (let i = 0; i < 12; i++) if ((await ask(0, {}, "10.2.0.1")).status === 429) limited++;

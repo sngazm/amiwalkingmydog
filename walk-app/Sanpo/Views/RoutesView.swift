@@ -88,12 +88,13 @@ private struct RouteDetail: View {
 
 private struct WalkDetail: View {
     @Environment(Store.self) private var store
+    @Environment(PhotoAlbum.self) private var album
     @Environment(\.dismiss) private var dismiss
     let walk: Walk
     @State private var naming = false
 
     var body: some View {
-        PathMap(path: walk.track.map(\.coordinate))
+        PathMap(path: walk.track.map(\.coordinate), shots: album.shots.filter { (walk.start...max(walk.start, walk.end)).contains($0.at) })
             .navigationTitle(walk.start.formatted(.dateTime.month().day().hour().minute()))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("ルートに登録") { naming = true } }

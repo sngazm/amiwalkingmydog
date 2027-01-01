@@ -35,14 +35,24 @@ func region(for path: [Coordinate]) -> MapCameraPosition {
 }
 
 struct PathMap: View {
+    @Environment(PhotoAlbum.self) private var album
     let path: [Coordinate]
+    var shots: [Shot] = []
+    @State private var reach = 100.0
+    @State private var opened: ShotGroup?
+
     var body: some View {
-        Map(initialPosition: region(for: path)) {
-            MapPolyline(coordinates: path.map(\.cl)).stroke(.tint, lineWidth: 5)
-            if let start = path.first {
-                Marker("出発", systemImage: "house.fill", coordinate: start.cl)
+        MapReader { proxy in
+            Map(initialPosition: region(for: path)) {
+                MapPolyline(coordinates: path.map(\.cl)).stroke(.tint, lineWidth: 5)
+                if let start = path.first {
+                    Marker("出発", systemImage: "house.fill", coordinate: start.cl)
+                }
+                ShotMarks(groups: ShotGroup.make(shots, reach: reach), album: album) { opened = $0 }
             }
+            .onMapCameraChange { _ in reach = ShotGroup.reach(proxy) ?? reach }
+            .sheet(item: $opened) { ShotsView(shots: $0.shots) }
+            .mapStyle(.standard(pointsOfInterest: .excludingAll))
         }
-        .mapStyle(.standard(pointsOfInterest: .excludingAll))
     }
 }

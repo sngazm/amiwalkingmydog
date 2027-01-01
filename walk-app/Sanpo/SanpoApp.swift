@@ -14,6 +14,7 @@ struct SanpoApp: App {
                 .environment(delegate.notifier)
                 .environment(delegate.finder)
                 .environment(delegate.photos)
+                .environment(delegate.album)
                 .environment(delegate.words)
         }
         .onChange(of: scenePhase) { _, phase in
@@ -41,7 +42,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private(set) lazy var tracker = WalkTracker(store: store)
     let finder = TileFinder()
     private(set) lazy var calls = CallManager(store: store)
-    private(set) lazy var photos = PhotoDesk(store: store)
+    private(set) lazy var album = PhotoAlbum(store: store, tracker: tracker)
+    private(set) lazy var photos = PhotoDesk(store: store, album: album)
     private(set) lazy var words = WordDesk(store: store)
     private(set) lazy var notifier = WalkNotifier(tracker: tracker, calls: calls, photos: photos)
 

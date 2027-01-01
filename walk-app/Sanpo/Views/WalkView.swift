@@ -4,21 +4,30 @@ import SwiftUI
 struct WalkView: View {
     @Environment(Store.self) private var store
     @Environment(WalkTracker.self) private var tracker
+    @Environment(PhotoAlbum.self) private var album
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
+    @State private var reach = 100.0
+    @State private var opened: ShotGroup?
 
     private var guessed: Route? { tracker.walk == nil ? nil : store.routes.first { $0.id == tracker.guess?.routeID } }
 
     var body: some View {
-        Map(position: $camera) {
-            UserAnnotation()
-            if let route = guessed {
-                MapPolyline(coordinates: route.points.map(\.coordinate.cl))
-                    .stroke(.secondary, style: StrokeStyle(lineWidth: 5, lineCap: .round, dash: [2, 9]))
+        MapReader { proxy in
+            Map(position: $camera) {
+                UserAnnotation()
+                if let route = guessed {
+                    MapPolyline(coordinates: route.points.map(\.coordinate.cl))
+                        .stroke(.secondary, style: StrokeStyle(lineWidth: 5, lineCap: .round, dash: [2, 9]))
+                }
+                if let walk = tracker.walk {
+                    MapPolyline(coordinates: walk.track.map(\.coordinate.cl)).stroke(Color.orange, lineWidth: 6)
+                }
+                // 家の印が写真に隠れないよう、先に置く。
+                ShotMarks(groups: ShotGroup.make(album.shots, reach: reach), album: album) { opened = $0 }
+                if let home = store.home { Marker("自宅", systemImage: "house.fill", coordinate: home.cl) }
             }
-            if let walk = tracker.walk {
-                MapPolyline(coordinates: walk.track.map(\.coordinate.cl)).stroke(Color.orange, lineWidth: 6)
-            }
-            if let home = store.home { Marker("自宅", systemImage: "house.fill", coordinate: home.cl) }
+            .onMapCameraChange { _ in reach = ShotGroup.reach(proxy) ?? reach }
+            .sheet(item: $opened) { ShotsView(shots: $0.shots) }
         }
         .mapControls { MapUserLocationButton() }
         .safeAreaInset(edge: .bottom) {

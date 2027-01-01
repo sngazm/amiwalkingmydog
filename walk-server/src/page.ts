@@ -115,7 +115,7 @@ ${photosHtml}
 <ul class="how">
 <li>${o.ownerUrl ? `<a href="${esc(o.ownerUrl)}" target="_blank" rel="noopener">${name}</a>` : name}が犬の散歩に出ると「散歩中」と表示されます。</li>
 <li>通知をオンにすると、散歩が始まったときにお知らせが届きます。</li>${o.callEnabled ? `
-<li>${name}の散歩中に、通話を試みることができます。</li>` : ""}
+<li>散歩中はだいたい暇なので、話しかけられると喜びます。</li>` : ""}
 <li>散歩中は、犬の写真をせびることもできます。</li>
 <li id="nameItem" hidden><span id="myName"></span> <button type="button" class="quiet" id="nameEdit">変える</button></li>
 </ul>

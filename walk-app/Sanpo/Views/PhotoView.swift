@@ -19,11 +19,18 @@ struct PhotoButton: View {
 
 /// 写真を撮るか選び、待っている人に送る。
 struct PhotoView: View {
+    /// サーバーが受け付ける文字数。
+    private static let maxComment = 100
+
+    @Environment(PhotoAlbum.self) private var album
     @Environment(PhotoDesk.self) private var desk
     @Environment(\.dismiss) private var dismiss
     @State private var photo: UIImage?
     /// ここで撮った写真で、まだ保存に回していないか。選んだ写真はもうiPhoneの「写真」に入っているので保存しない。
     @State private var isNewShot = false
+    /// 写真を撮った時刻と場所。
+    @State private var origin: PhotoAlbum.Origin?
+    @State private var comment = ""
     @State private var picked: PhotosPickerItem?
     @State private var shooting = false
     /// 送らない人。あとからせびった人も、はじめは送る側に入る。
@@ -50,6 +57,20 @@ struct PhotoView: View {
                     }
                 } footer: {
                     Text("撮影場所の情報は消してから送ります。ここで撮った写真は、送るときにiPhoneの「写真」にも保存します。")
+                }
+                Section {
+                    TextField("一言コメント（なくても送れます）", text: $comment, axis: .vertical)
+                        .onChange(of: comment) { _, text in
+                            // サーバーと同じ数え方で切る。
+                            let scalars = text.unicodeScalars
+                            if scalars.count > Self.maxComment { comment = String(scalars.prefix(Self.maxComment)) }
+                        }
+                } footer: {
+                    if photo != nil {
+                        Text(origin?.coordinate == nil
+                            ? "撮った場所が分からないので、この写真は地図に出ません。"
+                            : "送ると、このアプリの地図の撮った場所にも出ます。")
+                    }
                 }
                 Section("送る相手") {
                     if desk.requests.isEmpty { Text("待っている人はいません。").foregroundStyle(.secondary) }
@@ -88,7 +109,7 @@ struct PhotoView: View {
         }
         .fullScreenCover(isPresented: $shooting) {
             Camera { image in
-                if let image { photo = image; isNewShot = true; note = nil }
+                if let image { photo = image; origin = album.now(); isNewShot = true; note = nil }
                 shooting = false
             }
             .ignoresSafeArea()
@@ -105,7 +126,7 @@ struct PhotoView: View {
             guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data)
             else { throw PhotoDesk.Failure.unreadable }
             // 読み込む間に別の写真を選んでいたら、古いほうは捨てる。
-            if picked == item { photo = image; isNewShot = false }
+            if picked == item { photo = image; origin = album.origin(of: data); isNewShot = false }
         } catch { note = PhotoDesk.Failure.unreadable.localizedDescription }
         if picked == item { picked = nil }
     }
@@ -120,10 +141,12 @@ struct PhotoView: View {
             await desk.save(shot: photo)
         }
         do {
-            let sent = try await desk.send(PhotoDesk.prepare(photo), to: targets)
+            let sent = try await desk.send(PhotoDesk.prepare(photo), to: targets,
+                                           comment: comment, origin: origin)
             if sent > 0 {
                 note = "\(sent)人に送りました。"
                 self.photo = nil
+                comment = ""
                 // 保存できていなければ、その案内を見せるために開いたままにする。
                 if desk.requests.isEmpty, desk.unsaved == 0 { dismiss() }
             } else {

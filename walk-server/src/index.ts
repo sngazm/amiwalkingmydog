@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { isEmoji } from "./emoji";
 import type { Env } from "./env";
 import { page } from "./page";
-import { MAX_PHOTO_BYTES } from "./photo";
+import { MAX_COMMENT, MAX_PHOTO_BYTES } from "./photo";
 import { MAX_WORD } from "./walk";
 import type { LiveReport, PastWalk, RouteReport, Subscription, Walk } from "./walk";
 
@@ -39,6 +39,8 @@ function isSubscription(v: any, env: Env): v is Subscription {
 
 const notFound = () => new Response("Not found", { status: 404 });
 const unauthorized = () => new Response("Unauthorized", { status: 401 });
+/** 改行や続いた空白を1つの空白にまとめる。 */
+const oneLine = (text: string) => text.replace(/[\s\p{Cc}]+/gu, " ").trim();
 const badRequest = () => new Response("Bad request", { status: 400 });
 
 /** 推測できない番号。写真やおねだりに付ける。 */
@@ -238,20 +240,28 @@ export default {
         case "POST /api/owner/word": {
           const data = await body();
           if (typeof data?.text !== "string") return badRequest();
-          const text = data.text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+          const text = oneLine(data.text);
           if ([...text].length > MAX_WORD) return badRequest();
           return Response.json(await walk.setWord(text));
         }
         case "POST /api/owner/hint":
           return Response.json(await walk.hint());
         // 本文はJPEG。toは写真を渡すおねだりの番号を、カンマで並べたもの。
+        // x-commentは添える一言をURLの形に符号化したもの。住所に入れると記録に残るので、見出しで受け取る。
         case "POST /api/owner/photo": {
           const to = (url.searchParams.get("to") ?? "").split(",").filter((id) => ID.test(id));
           const data = await request.arrayBuffer();
           const head = new Uint8Array(data.slice(0, 3));
           const jpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+          let comment = "";
+          try {
+            comment = oneLine(decodeURIComponent(request.headers.get("x-comment") ?? ""));
+          } catch {
+            return badRequest();
+          }
+          if ([...comment].length > MAX_COMMENT) return badRequest();
           if (!to.length || to.length > 100 || !jpeg || data.byteLength > MAX_PHOTO_BYTES) return badRequest();
-          return Response.json(await walk.sendPhoto(to, data));
+          return Response.json(await walk.sendPhoto(to, data, comment));
         }
         case "POST /api/owner/cancel":
           return Response.json(await walk.cancel());

@@ -117,11 +117,15 @@ struct Connection: Equatable {
 
     struct PhotoResult: Decodable { let sent: Int, status: Status }
 
-    /// 選んだ人に写真 (JPEG) を送る。もう渡した人には、サーバーが二重に送らない。
-    func send(photo: Data, to ids: Set<String>) async throws -> PhotoResult {
+    /// 選んだ人に写真 (JPEG) と一言を送る。一言は空でもよい。もう渡した人には、サーバーが二重に送らない。
+    func send(photo: Data, to ids: Set<String>, comment: String) async throws -> PhotoResult {
         try await JSONDecoder().decode(PhotoResult.self, from: request(
-            "POST", "/api/owner/photo", photo, query: [URLQueryItem(name: "to", value: ids.joined(separator: ","))], type: "image/jpeg", timeout: 60))
+            "POST", "/api/owner/photo", photo, query: [URLQueryItem(name: "to", value: ids.joined(separator: ","))], type: "image/jpeg",
+            headers: ["x-comment": comment.addingPercentEncoding(withAllowedCharacters: Self.plain) ?? ""], timeout: 60))
     }
+
+    /// 符号化しなくてよい文字。.alphanumericsは日本語も含むので使わない。
+    private static let plain = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
 
     /// 着信の通知の宛先を登録する。
     func register(voipToken: String, sandbox: Bool, accepting: Bool) async throws {
@@ -147,7 +151,7 @@ struct Connection: Equatable {
     }
 
     private func request(_ method: String, _ path: String, _ body: Data? = nil, query: [URLQueryItem] = [],
-                         type: String = "application/json", timeout: TimeInterval = 15) async throws -> Data {
+                         type: String = "application/json", headers: [String: String] = [:], timeout: TimeInterval = 15) async throws -> Data {
         var url = base.appending(path: path)
         if !query.isEmpty { url.append(queryItems: query) }
         var request = URLRequest(url: url, timeoutInterval: timeout)
@@ -155,6 +159,7 @@ struct Connection: Equatable {
         request.httpBody = body
         request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
         request.setValue(type, forHTTPHeaderField: "content-type")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let began = Date.now
         let (data, response): (Data, URLResponse)
         do {

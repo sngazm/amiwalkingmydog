@@ -72,7 +72,7 @@ Atomは5分受信が途切れるまで待つので、iPhoneから「Tileがそ�
 | `POST /photos/seen` | なし | 写真を見た。`{"request": おねだりの番号}` |
 | `POST /photos/react` | なし | 絵文字を1つ付ける。`{"request": おねだりの番号, "emoji": 絵文字ちょうど1つ、またはnull}` |
 | `GET /photo/<番号>` | なし | 写真 (JPEG) |
-| `POST /api/owner/photo?to=<番号,番号>` | OWNER_TOKEN | 選んだ人に写真を渡し、通知する。本文はJPEG (1.9MBまで) |
+| `POST /api/owner/photo?to=<番号,番号>` | OWNER_TOKEN | 選んだ人に写真を渡し、通知する。本文はJPEG (1.9MBまで)。添える一言 (100文字まで) は、URLの形に符号化して `x-comment` に入れる |
 
 選べる絵文字の一覧は `public/emoji.json`。`scripts/make-emoji.mjs` で作り直せる。
 

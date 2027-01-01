@@ -41,6 +41,8 @@ struct SentPhoto: Decodable, Identifiable, Equatable {
     let id: String
     /// 送った時刻 (ミリ秒)。
     let at: Double
+    /// 添えた一言。古いサーバーは返さない。
+    let comment: String?
     let to: [Person]
 
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
@@ -75,6 +77,7 @@ final class PhotoDesk {
     /// 新しく絵文字が付いたときに呼ぶ。
     @ObservationIgnored var onReacted: ([SentPhoto.Person]) -> Void = { _ in }
     @ObservationIgnored private let store: Store
+    @ObservationIgnored private let album: PhotoAlbum
     /// 知らせたリアクション。「番号+絵文字」で覚え、別の絵文字に変わったときはまた知らせる。
     @ObservationIgnored private var knownReactions = Set(UserDefaults.standard.stringArray(forKey: "knownReactions") ?? []) {
         didSet { UserDefaults.standard.set(Array(knownReactions), forKey: "knownReactions") }
@@ -84,8 +87,9 @@ final class PhotoDesk {
         didSet { UserDefaults.standard.set(Array(known), forKey: "knownPhotoRequests") }
     }
 
-    init(store: Store) {
+    init(store: Store, album: PhotoAlbum) {
         self.store = store
+        self.album = album
         unsaved = Self.unsavedFiles().count
     }
 
@@ -100,7 +104,10 @@ final class PhotoDesk {
             Log.add(.photo, "新しくせびられた \(asked.count)人")
             onAsked(asked)
         }
-        if let photos = status.sentPhotos { followSent(photos) }
+        if let photos = status.sentPhotos {
+            followSent(photos)
+            album.follow(photos)
+        }
     }
 
     private func followSent(_ new: [SentPhoto]) {
@@ -133,11 +140,18 @@ final class PhotoDesk {
         }
     }
 
-    /// 送った人数を返す。
-    func send(_ photo: Data, to ids: Set<String>) async throws -> Int {
+    /// 送った人数を返す。撮った場所は送らず、このiPhoneの地図にだけ残す。
+    func send(_ photo: Data, to ids: Set<String>, comment: String, origin: PhotoAlbum.Origin?) async throws -> Int {
         guard let connection = store.connection else { throw Failure.notConnected }
-        let done = try await connection.send(photo: photo, to: ids)
+        let done = try await connection.send(photo: photo, to: ids, comment: comment)
         Log.add(.photo, "\(ids.count)人に送り、\(done.sent)人に届けた (\(photo.count / 1000)KB)")
+        if done.sent > 0, let new = done.status.sentPhotos?.first {
+            if let origin, origin.coordinate != nil {
+                album.add(new.id, origin, comment: new.comment, jpeg: photo)
+            } else {
+                album.skip(new.id)
+            }
+        }
         follow(done.status)
         return done.sent
     }

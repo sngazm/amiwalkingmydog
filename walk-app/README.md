@@ -5,6 +5,7 @@
 - `Sanpo/Core`: ルート判定。画面にもiPhoneにも依存しない。`swift test -c release -Xswiftc -enable-testing --parallel` でテストする
 - `Sanpo/WalkTracker.swift`: 外出検知、位置の記録、送信
 - `Sanpo/PhotoDesk.swift`: 犬の写真のおねだりを受け、選んだ人に写真を送る。既読とリアクションも読む
+- `Sanpo/PhotoAlbum.swift`: 送った写真と撮った場所をiPhoneの中に残し、地図に出す。場所はサーバーに送らない
 - `Sanpo/WordDesk.swift`: 出発の通知とサイトに添える意気込み
 - `Sanpo/TileFinder.swift`: iPhoneのそばのTileを探す。家のWi-Fiが切れて1分後もそばにあれば、サーバーに知らせて出発の判定を早める
 - `Sanpo/Log.swift`: 原因調べのための詳しい記録 (`log.txt`、`log-old.txt`)。iPhoneの中だけに置き、座標や名前は書かない

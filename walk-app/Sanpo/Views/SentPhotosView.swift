@@ -40,6 +40,7 @@ struct SentPhotosView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 120, maxHeight: 280)
                         .accessibilityLabel("送った写真")
+                        if let comment = photo.comment { Text("「\(comment)」") }
                         ForEach(photo.to) { Row(person: $0) }
                     } header: {
                         Text(photo.date, format: .dateTime.month().day().hour().minute())
